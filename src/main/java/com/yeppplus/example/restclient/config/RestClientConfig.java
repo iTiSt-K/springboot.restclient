@@ -1,14 +1,11 @@
 package com.yeppplus.example.restclient.config;
 
-import java.time.Duration;
-
-import org.springframework.http.client.BufferingClientHttpRequestFactory;
-import org.springframework.http.client.ClientHttpRequest;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.boot.http.client.SimpleClientHttpRequestFactoryBuilder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
 import lombok.extern.slf4j.Slf4j;
@@ -16,52 +13,43 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Configuration
 public class RestClientConfig {
-    // private static final Logger log = LoggerFactory.getLogger(RestClientConfig.class);
 
-    /**
-     * 공통 RestClient 설정 - 요청 및 응답 로깅 포함
-     */
     @Bean
     public RestClientCustomizer loggingCustomizer() {
-        return restClientBuilder -> restClientBuilder
-            // .requestFactory(() -> new BufferingClientHttpRequestFactory(new SimpleClientHttpRequestFactoryBuilder())) // 요청, 응답 바디 로깅 가능
-            .requestInterceptor((request, body, execution) -> {
-                log.info("Request: {} {}", request.getMethod(), request.getURI());
-                log.info("Headers: {}", request.getHeaders());
-                if (body.length > 0) {
-                    log.info("Request Body: {}", new String(body));
-                }
-                var response = execution.execute(request, body);
-                log.info("Response Status: {}", response.getStatusCode());
-                log.info("Response Headers: {}", response.getHeaders());
-                return response;
-            });
+        return builder -> builder.requestInterceptor((request, body, execution) -> {
+            // Log metadata only: URLs, headers and bodies can contain secrets or user data.
+            log.info("HTTP request: method={}", request.getMethod());
+            var response = execution.execute(request, body);
+            log.info("HTTP response: status={}", response.getStatusCode().value());
+            return response;
+        });
     }
 
-    /**
-     * A API 전용 RestClient
-     */
     @Bean
-    public RestClient aApiRestClient(RestClient.Builder builder) {
+    public RestClient aApiRestClient(
+            RestClient.Builder builder,
+            @Value("${restclient.naver.client-id}") String clientId,
+            @Value("${restclient.naver.client-secret}") String clientSecret) {
         return builder
-            .baseUrl("https://openapi.naver.com") // A API 서버 주소
+            .baseUrl("https://openapi.naver.com")
             .defaultHeaders(headers -> {
-                headers.set("Content-Type", "application/json");
-                headers.set("X-Naver-Client-Id", "clZLm4qSERuqQ0GExDL2");
-                headers.set("X-Naver-Client-Secret", "PBH36dqokq");})
+                headers.setContentType(MediaType.APPLICATION_JSON);
+                headers.set("X-Naver-Client-Id", clientId);
+                headers.set("X-Naver-Client-Secret", clientSecret);
+            })
             .build();
     }
 
-    /**
-     * B API 전용 RestClient
-     */
     @Bean
-    public RestClient bApiRestClient(RestClient.Builder builder) {
+    public RestClient bApiRestClient(
+            RestClient.Builder builder,
+            @Value("${restclient.kakao.rest-api-key}") String restApiKey) {
         return builder
-            .baseUrl("https://dapi.kakao.com") // B API 서버 주소
+            .baseUrl("https://dapi.kakao.com")
             .defaultHeaders(headers -> {
-                headers.set("Content-Type", "application/json");
-                headers.set("authorization", "KakaoAK a6ef83a905c7ffe6ef3c44bec8d133ad");})
+                headers.setContentType(MediaType.APPLICATION_JSON);
+                headers.set(HttpHeaders.AUTHORIZATION, "KakaoAK " + restApiKey);
+            })
             .build();
-    }  
+    }
 }
